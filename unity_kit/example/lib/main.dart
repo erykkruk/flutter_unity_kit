@@ -3,7 +3,9 @@ import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
+// package:material_ui needs Flutter 3.47+, so keep material.dart for older SDKs.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:unity_kit/unity_kit.dart';
 
 // ---------------------------------------------------------------------------

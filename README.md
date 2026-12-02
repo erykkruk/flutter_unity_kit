@@ -207,6 +207,10 @@ For downloading 3D content from a server at runtime:
 7. Unity sends "toy_loaded" back to Flutter
 ```
 
+On web (dart2js and WASM) the cache is in memory, because Unity WebGL cannot
+read files Flutter writes; Addressables then loads from the remote URL. See
+[Streaming on web and WASM](unity_kit/README.md#streaming-on-web-and-wasm).
+
 ### Building Addressables
 
 1. **Setup (one-time):** `Flutter > Setup Addressables`
