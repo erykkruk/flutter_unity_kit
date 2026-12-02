@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:unity_kit/src/bridge/unity_bridge.dart';
+import 'package:unity_kit/src/exceptions/exceptions.dart';
+import 'package:unity_kit/src/models/models.dart';
 import 'package:unity_kit/src/widgets/unity_lifecycle_mixin.dart';
+
+import '../bridge/unity_bridge_test.dart' show FakeUnityKitPlatform;
 
 class MockUnityBridge extends Mock implements UnityBridge {}
 
@@ -103,6 +109,102 @@ void main() {
 
       verify(() => mockBridge.resume()).called(1);
       verifyNever(() => mockBridge.pause());
+    });
+
+    testWidgets(
+        'resumed after inactive on a ready bridge does not raise an error',
+        (tester) async {
+      final platform = FakeUnityKitPlatform();
+      final bridge = UnityBridgeImpl(platform: platform);
+      await bridge.initialize();
+      platform.emitUnityCreated();
+      await tester.pump();
+      await tester.pumpWidget(buildApp(bridge));
+
+      // Notification shade or a system dialog: no `paused` in between.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(bridge.currentState, UnityLifecycleState.ready);
+      expect(platform.resumeCalled, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(bridge.dispose);
+    });
+
+    testWidgets('paused before Unity is ready does not raise an error',
+        (tester) async {
+      final platform = FakeUnityKitPlatform();
+      final bridge = UnityBridgeImpl(platform: platform);
+      await bridge.initialize();
+      await tester.pumpWidget(buildApp(bridge));
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(bridge.currentState, UnityLifecycleState.initializing);
+      expect(platform.pauseCalled, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(bridge.dispose);
+    });
+
+    testWidgets('lifecycle events after the bridge is disposed are ignored',
+        (tester) async {
+      final platform = FakeUnityKitPlatform();
+      final bridge = UnityBridgeImpl(platform: platform);
+      await tester.pumpWidget(buildApp(bridge));
+      await tester.runAsync(bridge.dispose);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(platform.pauseCalled, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a background and foreground cycle still pauses and resumes',
+        (tester) async {
+      final platform = FakeUnityKitPlatform();
+      final bridge = UnityBridgeImpl(platform: platform);
+      await bridge.initialize();
+      platform.emitUnityCreated();
+      await tester.pump();
+      await tester.pumpWidget(buildApp(bridge));
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(bridge.currentState, UnityLifecycleState.paused);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+
+      expect(bridge.currentState, UnityLifecycleState.resumed);
+      expect(platform.pauseCalled, isTrue);
+      expect(platform.resumeCalled, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(bridge.dispose);
+    });
+
+    testWidgets('other errors from pause still reach the zone', (tester) async {
+      when(() => mockBridge.pause()).thenAnswer(
+        (_) => Future<void>.error(
+          const CommunicationException(message: 'native pause failed'),
+        ),
+      );
+      await tester.pumpWidget(buildApp(mockBridge));
+      final errors = <Object>[];
+
+      runZonedGuarded(
+        () => tester.binding
+            .handleAppLifecycleStateChanged(AppLifecycleState.paused),
+        (error, _) => errors.add(error),
+      );
+      await tester.pump();
+
+      expect(errors, [isA<CommunicationException>()]);
     });
 
     testWidgets('other lifecycle states do not call pause or resume',
