@@ -88,7 +88,7 @@ Full hosted documentation — a complete zero-to-running walkthrough, native set
 |----------|--------|
 | Android | ✅ Full (player + bridge + views) |
 | iOS | ✅ Full (player + bridge + views, transparent rendering) |
-| Web (WebGL) | ✅ Bridge + view via `HtmlElementView`; ship a Unity WebGL build and expose `window.unityKitCreateInstance` (see `UnityKitWeb` docs) |
+| Web (WebGL) | ✅ Bridge + view via `HtmlElementView`; ship a Unity WebGL build and expose `window.unityKitCreateInstance` (see `UnityKitWeb` docs). WASM-compatible; asset streaming uses an in-memory cache ([details](#streaming-on-web-and-wasm)) |
 | macOS / Windows / Linux | 🚧 Plugin loads and the Dart bridge API is callable; embedded player view is a work in progress (tracks upstream Unity desktop-as-a-library) |
 
 ---
@@ -404,6 +404,21 @@ await bridge.unload(); // resets to uninitialized, keeps process
 await bridge.dispose(); // terminal, cannot reuse
 ```
 
+**Reusing a bridge after `unload()`.** After `unload()` (or a native
+`onUnityUnloaded`) the bridge stays subscribed. When the next `UnityView`
+attaches and Unity reports created, the bridge goes back through
+`initializing` to `ready` and flushes messages queued with `sendWhenReady`,
+even if you did not call `initialize()` again. Calling `initialize()` after
+that is harmless: it keeps the bridge ready.
+
+**`UnityLifecycleMixin` and app lifecycle.** The mixin forwards `paused` and
+`resumed` to `bridge.pause()` / `bridge.resume()`. When the bridge cannot
+take that transition (the app went to the background before Unity was
+ready, came back `resumed` from `inactive` without being `paused`, or the
+bridge is disposed), the resulting `LifecycleException` / `BridgeException`
+is logged at debug level and the call is skipped, instead of surfacing as an
+unhandled async error. Other errors still propagate.
+
 ---
 
 ## Configuration
@@ -563,6 +578,26 @@ await streaming.clearCache();
 // 8. Dispose
 await streaming.dispose();
 ```
+
+### Streaming on web and WASM
+
+On Android, iOS and desktop the cache lives on disk (`path_provider` cache
+directory). On web there is no file system Unity WebGL could read, so the
+same `CacheManager` API is backed by memory instead, picked at compile time.
+`package:unity_kit/unity_kit.dart` therefore compiles for web with both
+dart2js and dart2wasm (`flutter build web --wasm`), and
+`StreamingController.initialize()` reaches `ready` in the browser.
+
+On web:
+
+- Bundles cached by Flutter live in memory for the lifetime of the
+  `CacheManager` and are gone after a page reload.
+- `cachePath` is a virtual name (`unity_kit_cache`), not a directory. The
+  Unity Addressables loader finds no local file under it and loads from the
+  remote URL, which the browser HTTP cache serves on later visits.
+- `UnityBundleLoader` reads bundles from disk, so it is not usable on web;
+  use the default `UnityAddressablesLoader`.
+- The `cacheDirectory` constructor argument is ignored.
 
 ### ContentDownloader (advanced)
 

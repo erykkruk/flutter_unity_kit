@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-12-02
+
+### Added
+
+- **Web and WASM support for the package import.** `package:unity_kit/unity_kit.dart` no longer pulls `path_provider` and `dart:io` into web builds: `CacheManager` now has an in-memory implementation chosen at compile time with a conditional export, so the package is WASM-compatible and `StreamingController.initialize()` reaches `ready` in the browser instead of failing on the missing `path_provider` web plugin. Bundles are kept in memory for the lifetime of the cache, `cachePath` is a virtual name, and Unity Addressables falls back to the remote URL. Android, iOS and desktop keep the unchanged file cache. `CacheEntry` moved to its own file and is still exported from the same places.
+
+### Fixed
+
+- **`LifecycleException` when Unity starts again after `unload()`.** After `bridge.unload()` or a native `onUnityUnloaded`, the next `UnityView` reported created while the bridge sat in `uninitialized`, which threw an unhandled `LifecycleException` from the event listener and left `sendWhenReady` messages queued forever (native sends that event only once per view). The bridge now goes through `initializing` to `ready` and flushes the queue. A later `initialize()` call keeps the bridge ready instead of failing.
+- **Unhandled errors from `UnityLifecycleMixin`.** Coming back `resumed` from `inactive` (notification shade, system dialogs), going to the background before Unity was ready, or a lifecycle event after the bridge was disposed made `bridge.resume()` / `bridge.pause()` throw `LifecycleException` / `BridgeException` as unhandled async errors. The mixin now logs these at debug level and skips the call. Other errors still propagate.
+- **Example app did not compile.** 2.2.1 switched the example to `package:flutter/widgets.dart`, but it uses Material widgets. It imports `material.dart` again, with the same ignore comment as `UnityPlaceholder`.
+
 ## [2.2.1] - 2026-11-03
 
 ### Changed
