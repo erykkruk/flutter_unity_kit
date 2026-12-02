@@ -753,6 +753,106 @@ void main() {
     });
   });
 
+  group('onUnityCreated after unload without re-initialize', () {
+    Future<void> unloadReadyBridge() async {
+      await bridge.initialize();
+      platform.emitUnityCreated();
+      await Future<void>.delayed(Duration.zero);
+      await bridge.unload();
+    }
+
+    test('becomes ready instead of throwing LifecycleException', () async {
+      await unloadReadyBridge();
+      final states = <UnityLifecycleState>[];
+      bridge.lifecycleStream.listen(states.add);
+
+      platform.emitUnityCreated();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bridge.currentState, UnityLifecycleState.ready);
+      expect(bridge.isReady, isTrue);
+      expect(
+        states,
+        [UnityLifecycleState.initializing, UnityLifecycleState.ready],
+      );
+    });
+
+    test('flushes messages queued while unloaded', () async {
+      await unloadReadyBridge();
+      await bridge.sendWhenReady(UnityMessage.command('LoadScene'));
+      expect(platform.sentMessages, isEmpty);
+
+      platform.emitUnityCreated();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(platform.sentMessages, hasLength(1));
+    });
+
+    test('a later initialize() keeps the bridge ready', () async {
+      await unloadReadyBridge();
+      platform.emitUnityCreated();
+      await Future<void>.delayed(Duration.zero);
+
+      await bridge.initialize();
+
+      expect(bridge.currentState, UnityLifecycleState.ready);
+      expect(bridge.isReady, isTrue);
+    });
+
+    test('a second initialize() still throws as before', () async {
+      await unloadReadyBridge();
+      platform.emitUnityCreated();
+      await Future<void>.delayed(Duration.zero);
+      await bridge.initialize();
+
+      expect(
+        () => bridge.initialize(),
+        throwsA(isA<LifecycleException>()),
+      );
+    });
+
+    test('initialize() after a view disposal keeps waiting for Unity',
+        () async {
+      await unloadReadyBridge();
+      platform.emitUnityCreated();
+      await Future<void>.delayed(Duration.zero);
+      platform.emitViewDisposed();
+      await Future<void>.delayed(Duration.zero);
+
+      await bridge.initialize();
+
+      expect(bridge.currentState, UnityLifecycleState.initializing);
+      expect(bridge.isReady, isFalse);
+    });
+
+    test('unload() then initialize() follows the normal path', () async {
+      await unloadReadyBridge();
+      platform.emitUnityCreated();
+      await Future<void>.delayed(Duration.zero);
+      await bridge.unload();
+
+      await bridge.initialize();
+
+      expect(bridge.currentState, UnityLifecycleState.initializing);
+      platform.emitUnityCreated();
+      await Future<void>.delayed(Duration.zero);
+      expect(bridge.currentState, UnityLifecycleState.ready);
+    });
+
+    test('onUnityUnloaded then onUnityCreated also recovers', () async {
+      await bridge.initialize();
+      platform.emitUnityCreated();
+      await Future<void>.delayed(Duration.zero);
+      platform.emitUnityUnloaded();
+      await Future<void>.delayed(Duration.zero);
+
+      platform.emitUnityCreated();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bridge.currentState, UnityLifecycleState.ready);
+    });
+  });
+
   group('optional batcher and throttler', () {
     test('works without batcher and throttler', () async {
       final simpleBridge = UnityBridgeImpl(platform: platform);

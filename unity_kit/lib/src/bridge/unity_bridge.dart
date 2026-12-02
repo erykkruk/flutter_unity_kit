@@ -141,6 +141,12 @@ class UnityBridgeImpl implements UnityBridge {
   StreamSubscription<Map<String, dynamic>>? _platformSubscription;
   bool _isDisposed = false;
 
+  /// Set when Unity reported created while the bridge sat in
+  /// [UnityLifecycleState.uninitialized] after an unload, so the bridge
+  /// started again without a new [initialize] call. The next [initialize]
+  /// then keeps the current state instead of failing on it.
+  bool _restartedWithoutInitialize = false;
+
   @override
   UnityLifecycleState get currentState => _lifecycle.currentState;
 
@@ -170,7 +176,11 @@ class UnityBridgeImpl implements UnityBridge {
   Future<void> initialize() async {
     _assertNotDisposed();
 
-    _lifecycle.transition(UnityLifecycleState.initializing);
+    if (_restartedWithoutInitialize) {
+      _restartedWithoutInitialize = false;
+    } else {
+      _lifecycle.transition(UnityLifecycleState.initializing);
+    }
     UnityKitLogger.instance.info('Initializing Unity bridge');
 
     await _platformSubscription?.cancel();
@@ -242,6 +252,7 @@ class UnityBridgeImpl implements UnityBridge {
     await _platform.unload();
     _guard.reset();
     _lifecycle.reset();
+    _restartedWithoutInitialize = false;
 
     UnityKitLogger.instance.info('Unity player unloaded');
   }
@@ -382,8 +393,24 @@ class UnityBridgeImpl implements UnityBridge {
   }
 
   /// Called when Unity player has been created and is ready.
+  ///
+  /// After [unload] or a native `onUnityUnloaded` the bridge is back in
+  /// [UnityLifecycleState.uninitialized] but still subscribed, and the next
+  /// [UnityView] that attaches reports created again. Native sends that
+  /// event only once per view, so it passes through `initializing` here
+  /// instead of throwing [LifecycleException] and leaving queued messages
+  /// stuck.
   void _onUnityCreated() {
     if (_guard.isReady) return; // Already processed, skip duplicate
+
+    if (_lifecycle.currentState == UnityLifecycleState.uninitialized) {
+      _lifecycle.transition(UnityLifecycleState.initializing);
+      _restartedWithoutInitialize = true;
+      UnityKitLogger.instance.debug(
+        'Unity created after unload without initialize(); '
+        'restarting the bridge',
+      );
+    }
 
     _lifecycle.transition(UnityLifecycleState.ready);
     _flushQueuedMessages();
@@ -485,6 +512,7 @@ class UnityBridgeImpl implements UnityBridge {
   void _onUnityUnloaded() {
     _guard.reset();
     _lifecycle.reset();
+    _restartedWithoutInitialize = false;
     UnityKitLogger.instance.info('Unity player unloaded');
   }
 
