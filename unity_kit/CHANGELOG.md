@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.2.1] - 2026-11-03
 
+### Changed
+
+- No analyzer warnings on Flutter 3.50, which deprecates `package:flutter/material.dart`. `UnityPlaceholder` uses Material widgets, so it keeps the old import with an ignore comment, because its replacement `material_ui` requires Flutter 3.47 or newer. No API or behaviour changes.
+
 ### Fixed
 
 - **Android build failing on AGP 9** with `Script compilation errors` in `unity_kit/android/build.gradle.kts`, which is what `flutter create` now generates. The plugin build script is now Groovy, with the same settings, and still builds on AGP 8.
