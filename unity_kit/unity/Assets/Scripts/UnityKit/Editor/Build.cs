@@ -24,23 +24,27 @@ namespace UnityKit.Editor
         // Paths
         // ──────────────────────────────────────────────
 
-        private static readonly string ProjectPath =
+        // Computed on access, never in a static initializer: Unity runs the
+        // static constructor of this EditorWindow while it restores the window
+        // layout, and Application.productName / Application.dataPath throw
+        // UnityException when called during serialization.
+        private static string ProjectPath =>
             Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
 
-        private static readonly string BuildsPath =
+        private static string BuildsPath =>
             Path.Combine(ProjectPath, "Builds");
 
-        private static readonly string APKPath =
+        private static string APKPath =>
             Path.Combine(BuildsPath, Application.productName + ".apk");
 
         // Standalone export targets (inside Unity project)
-        private static readonly string AndroidArtifactPath =
+        private static string AndroidArtifactPath =>
             Path.Combine(BuildsPath, "android", "unityLibrary");
 
-        private static readonly string IOSArtifactPath =
+        private static string IOSArtifactPath =>
             Path.Combine(BuildsPath, "ios", "UnityLibrary");
 
-        private static readonly string WebArtifactPath =
+        private static string WebArtifactPath =>
             Path.Combine(BuildsPath, "web", "UnityLibrary");
 
         // EditorPrefs key for optional Flutter project path

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.1] - 2026-12-17
+
+### Fixed
+
+- **Unity Editor: no more `UnityException` while the editor restores its window layout** ([#11](https://github.com/erykkruk/flutter_unity_kit/issues/11)). Opening a project that had the **Flutter > Settings** window docked, for example after switching the build target to iOS, logged `get_productName is not allowed to be called during serialization` with `TypeInitializationException: The type initializer for 'UnityKit.Editor.Build' threw an exception`. The build paths in `UnityKit/Editor/Build.cs` (`ProjectPath`, `BuildsPath`, `APKPath` and the export artifact paths) were static fields initialized from `Application.dataPath` and `Application.productName`; they are now computed when used. Same paths, same build output. To pick up the fix, copy the updated `Build.cs` into your Unity project's `Assets/Scripts/UnityKit/Editor/`.
+
 ## [2.3.0] - 2026-12-02
 
 ### Added
